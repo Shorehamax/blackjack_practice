@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11150f">
+  <meta name="description" content="Practice Hi-Lo card counting at a six-deck blackjack table.">
+  <title>Cutline · Blackjack Trainer</title>
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./" aria-label="Cutline home">
+        <img src="assets/logo.svg" alt="" width="43" height="43">
+        <span>Cutline<small>Blackjack trainer</small></span>
+      </a>
+      <div class="header-actions">
+        <button type="button" class="quiet" data-dialog="stats"><span aria-hidden="true">◇</span> Stats</button>
+        <button type="button" class="quiet" data-dialog="settings">Settings</button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section class="masthead" aria-labelledby="title">
+      <div>
+        <p class="eyebrow">SIX-DECK BLACKJACK</p>
+        <h1 id="title">Blackjack <em>shoe</em></h1>
+      </div>
+      <div class="mast-actions">
+        <button type="button" class="quiet" data-dialog="drill">Count drill</button>
+        <button type="button" class="quiet" data-dialog="restart">New session</button>
+      </div>
+    </section>
+    <div class="layout">
+      <section class="play" aria-label="Blackjack table">
+        <div class="table-panel">
+          <header class="table-header"><span id="round-label">SHOE 01 · ROUND 01</span><span>BLACKJACK PAYS 3:2</span></header>
+          <div class="table" id="table">
+            <div class="felt" aria-hidden="true"><div class="felt-line"></div></div>
+            <div class="dealer-area">
+              <div class="seat-label"><span>Dealer</span><span id="dealer-total" class="total" hidden></span></div>
+              <div id="dealer-cards" class="cards"></div>
+            </div>
+            <div class="table-message">
+              <p id="table-message" role="status" aria-live="polite">Place your wager</p>
+              <p id="table-note">Dealer hits soft 17</p>
+              <div id="wager" class="wager" hidden><i class="chip" aria-hidden="true"></i><span id="wager-value"></span></div>
+            </div>
+            <div class="player-area" id="player" aria-label="Your hands"></div>
+          </div>
+          <footer class="table-footer">
+            <div><span>YOUR BANKROLL</span> <strong id="bankroll"></strong></div>
+            <div><span>LAST ROUND</span> <strong id="last-round">—</strong></div>
+          </footer>
+        </div>
+        <section class="panel control-panel" aria-label="Your action">
+          <div class="section-bar"><p class="eyebrow">YOUR ACTION</p><span id="action-status"></span></div>
+          <div class="control-body" id="controls"></div>
+          <p class="coach" id="coach" hidden></p>
+        </section>
+      </section>
+      <aside class="sidebar">
+        <section class="panel shoe-panel" aria-labelledby="shoe-title">
+          <div class="panel-heading"><span class="panel-icon" aria-hidden="true">♠</span><div><h2 id="shoe-title">The shoe</h2><p id="shoe-status">Six decks</p></div></div>
+          <progress id="shoe-progress" value="0" max="1" aria-label="Progress toward the cut card"></progress>
+          <div class="meter-label"><span id="remaining"></span><span>Cut at 75%</span></div>
+        </section>
+        <section class="panel count-panel" aria-labelledby="count-title">
+          <div class="panel-heading"><span class="panel-icon" aria-hidden="true">◇</span><div><h2 id="count-title">Hi-Lo count</h2><p>Track every card you see</p></div></div>
+          <div class="count-values"><div><span>Running</span><strong id="running">••</strong></div><div><span>True</span><strong id="true-count">••</strong></div></div>
+          <div class="count-buttons"><button type="button" id="toggle-count" class="quiet" aria-pressed="false">Reveal</button><button type="button" class="quiet" data-dialog="quiz" id="quiz-button">Check count</button></div>
+          <p id="count-feedback" class="count-feedback" aria-live="polite" hidden></p>
+        </section>
+        <section class="panel guide">
+          <details name="guide">
+            <summary>Hi-Lo quick reference</summary>
+            <div class="guide-body">
+              <div class="tags"><span><b>+1</b> 2–6</span><span><b>0</b> 7–9</span><span><b>−1</b> 10–A</span></div>
+              <p>Start at zero each shoe. Add each exposed card’s value once. Divide your running count by the estimated decks left to get the true count.</p>
+            </div>
+          </details>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <div class="dialog-scroll"><div class="dialog-head"><h2 id="settings-title">Settings</h2><button type="button" class="quiet close" data-close aria-label="Close">×</button></div>
+      <label class="setting"><span>Table sounds</span><input type="checkbox" id="sound"></label>
+      <label class="setting"><span>Lounge music</span><input type="checkbox" id="music"></label>
+      <label class="setting"><span>Basic-strategy feedback</span><input type="checkbox" id="coaching" checked></label>
+      <label class="setting"><span>Deal speed</span><select id="speed"><option value="360">Slow</option><option value="235" selected>Normal</option><option value="105">Fast</option></select></label>
+      <div class="rules"><h3>Table rules</h3>
+        <p>Six decks, 75% penetration, $10–$500 bets, and a $1,000 virtual bankroll. The dealer hits soft 17 and checks for blackjack with a ten or ace showing. Insurance pays 2:1.</p>
+        <p>A dealt ace and ten-value card pays 3:2. Other wins pay 1:1 and ties return the wager. You lose your bet if you bust.</p>
+        <p>Double any first two cards, including after splitting. Split equal-value cards into up to four hands, with one card per split ace and no resplitting aces. A 21 after splitting pays 1:1. This table uses a no-surrender rule.</p>
+        <p>Keyboard at the table: H hit, S stand, D double, P split. A face-down dealer card enters the running count when revealed.</p>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="stats-dialog" aria-labelledby="stats-title">
+    <div class="dialog-scroll"><div class="dialog-head"><h2 id="stats-title">Session stats</h2><button type="button" class="quiet close" data-close aria-label="Close">×</button></div>
+      <div id="stats-content"></div>
+    </div>
+  </dialog>
+  <dialog id="quiz-dialog" aria-labelledby="quiz-title">
+    <form id="quiz-form" class="dialog-scroll"><div class="dialog-head"><h2 id="quiz-title">Check your count</h2><button type="button" class="quiet close" data-close aria-label="Close">×</button></div>
+      <p class="dialog-desc">Enter the running count for this shoe and your estimate of the true count.</p>
+      <label class="field-label">Running count<input type="number" min="-120" max="120" step="1" id="guess" required></label>
+      <label class="field-label">True count <small>Optional</small><input type="number" min="-120" max="120" step="any" id="true-guess"></label>
+      <button class="primary" type="submit">Check answer</button>
+    </form>
+  </dialog>
+  <dialog id="drill-dialog" aria-labelledby="drill-title">
+    <div class="dialog-scroll"><div class="dialog-head"><h2 id="drill-title">Count drill</h2><button type="button" class="quiet close" data-close aria-label="Close">×</button></div>
+      <p class="dialog-desc">Count 12 cards, one at a time, then enter the running count. Your table pauses during the drill.</p>
+      <div id="drill-card" class="drill-card"></div>
+      <div id="drill-status" class="drill-status" aria-live="polite"></div>
+      <form id="drill-form" hidden><label class="field-label">Running count<input type="number" id="drill-guess" required step="1"></label><button type="submit" class="primary">Check answer</button></form>
+      <button type="button" class="primary" id="drill-next">Start drill</button>
+    </div>
+  </dialog>
+  <dialog id="restart-dialog" aria-labelledby="restart-title">
+    <div class="dialog-scroll"><div class="dialog-head"><h2 id="restart-title">New session</h2><button type="button" class="quiet close" data-close aria-label="Close">×</button></div>
+      <p class="dialog-desc">Start with a fresh shoe and $1,000 in virtual chips. This replaces your current session and stats.</p>
+      <div class="button-row"><button type="button" class="quiet" data-close>Keep playing</button><button type="button" class="primary" id="restart">Start new session</button></div>
+    </div>
+  </dialog>
+</body>
+</html>

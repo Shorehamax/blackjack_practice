@@ -1,0 +1,181 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  RULES, advance, basicStrategy, gradeCount, hilo, insuranceChoice, legalActions,
+  makeShoe, newGame, nextRound, play, score, shoeState, startRound,
+} from '../dist/blackjack.js';
+
+function card(rank, id = 0) {
+  return { id, rank, suit: '♠', value: rank === 'A' ? 11 : ['J', 'Q', 'K'].includes(rank) ? 10 : Number(rank) };
+}
+
+function prepared(ranks) {
+  const game = newGame();
+  game.shoe.splice(-ranks.length, ranks.length, ...ranks.map((rank, id) => card(rank, id)).reverse());
+  assert.equal(startRound(game, 2500), true);
+  for (let i = 0; i < 4; i++) assert.equal(advance(game), true);
+  return game;
+}
+
+function dealerFinish(game) {
+  for (let i = 0; i < 20 && game.phase === 'dealer'; i++) advance(game);
+  assert.equal(game.phase, 'result');
+}
+
+test('six full balanced decks, Hi-Lo values, and multiple soft aces', () => {
+  const shoe = makeShoe(() => 0.41);
+  assert.equal(shoe.length, 312);
+  assert.equal(new Set(shoe.map(entry => entry.id)).size, 312);
+  assert.equal(shoe.reduce((count, entry) => count + hilo(entry), 0), 0);
+  assert.deepEqual(score(['A', 'A', '5'].map(rank => card(rank))), { total: 17, soft: true, bust: false });
+  assert.deepEqual(score(['A', 'A', '5', 'Q'].map(rank => card(rank))), { total: 17, soft: false, bust: false });
+});
+
+test('hole card counts on reveal and dealer hits soft 17', () => {
+  const game = prepared(['10', 'A', '9', '6', '2']);
+  assert.equal(game.phase, 'insurance');
+  assert.equal(game.running, -2);
+  assert.equal(game.holeVisible, false);
+  assert.equal(shoeState(game).remaining, 308);
+  assert.ok(Math.abs(shoeState(game).trueCount - (-2 / (308 / 52))) < 1e-9);
+  assert.equal(insuranceChoice(game, false), true);
+  assert.equal(play(game, 'stand'), true);
+  advance(game);
+  assert.equal(game.running, -1);
+  assert.equal(game.holeVisible, true);
+  advance(game);
+  assert.equal(game.running, 0);
+  dealerFinish(game);
+  assert.equal(game.hands[0].result, 'Push');
+  assert.equal(game.bankroll, RULES.bankroll);
+  assert.deepEqual(gradeCount(game, 0, 0), { count: 0, error: 0, trueCount: 0, trueError: 0 });
+});
+
+test('dealer keeps hole card hidden when player busts', () => {
+  const game = prepared(['10', '6', '7', 'A', 'Q']);
+  play(game, 'hit');
+  dealerFinish(game);
+  assert.equal(game.holeVisible, false);
+  assert.equal(game.running, -1);
+  assert.equal(game.hands[0].result, 'Bust');
+  assert.equal(game.delta, -2500);
+});
+
+test('natural blackjack pays 3:2, and simultaneous blackjacks push', () => {
+  const win = prepared(['A', '5', 'K', '9']);
+  dealerFinish(win);
+  assert.equal(win.hands[0].result, 'Blackjack');
+  assert.equal(win.delta, 3750);
+  const push = prepared(['A', 'A', 'K', 'J']);
+  insuranceChoice(push, false);
+  dealerFinish(push);
+  assert.equal(push.hands[0].result, 'Push');
+  assert.equal(push.delta, 0);
+});
+
+test('dealer peek skips player decisions and insurance pays 2:1', () => {
+  const insured = prepared(['9', 'A', '9', 'J']);
+  assert.equal(insuranceChoice(insured, true), true);
+  assert.equal(insured.phase, 'dealer');
+  dealerFinish(insured);
+  assert.equal(insured.delta, 0);
+  const dealerTen = prepared(['9', 'J', '9', 'A']);
+  assert.equal(dealerTen.phase, 'dealer');
+  assert.deepEqual(legalActions(dealerTen), []);
+  dealerFinish(dealerTen);
+  assert.equal(dealerTen.delta, -2500);
+});
+
+test('split aces get one card apiece and win at 1:1', () => {
+  const game = prepared(['A', '6', 'A', '10', 'K', 'J', '4']);
+  assert.ok(legalActions(game).includes('split'));
+  play(game, 'split');
+  assert.equal(game.phase, 'dealer');
+  assert.deepEqual(game.hands.map(entry => entry.cards.length), [2, 2]);
+  dealerFinish(game);
+  assert.deepEqual(game.hands.map(entry => entry.result), ['Win', 'Win']);
+  assert.equal(game.delta, 5000);
+});
+
+test('double after splitting and resolve independently', () => {
+  const game = prepared(['8', '6', '8', '10', '3', 'K', '10', '2']);
+  play(game, 'split');
+  assert.ok(legalActions(game).includes('double'));
+  play(game, 'double');
+  assert.equal(game.active, 1);
+  assert.equal(game.hands[0].bet, 5000);
+  play(game, 'stand');
+  dealerFinish(game);
+  assert.deepEqual(game.hands.map(entry => entry.result), ['Win', 'Push']);
+  assert.equal(game.delta, 5000);
+});
+
+test('four-hand limit and insufficient funds filter legal actions', () => {
+  const game = prepared(['8', '6', '8', '10', '8', '8', '8']);
+  for (let i = 0; i < 3; i++) assert.equal(play(game, 'split'), true);
+  assert.equal(game.hands.length, 4);
+  assert.equal(play(game, 'split'), false);
+  game.bankroll = 0;
+  assert.deepEqual(legalActions(game), ['hit', 'stand']);
+});
+
+test('common H17 basic-strategy spots and mandatory fallbacks', () => {
+  const pick = (ranks, up, moves = ['hit', 'stand', 'double', 'split']) => basicStrategy(ranks.map(rank => card(rank)), up, moves).move;
+  assert.equal(pick(['10', '6'], 10), 'hit');
+  assert.equal(pick(['A', '7'], 2), 'double');
+  assert.equal(pick(['A', '8'], 6), 'double');
+  assert.equal(pick(['A', '7'], 9), 'hit');
+  assert.equal(pick(['4', '4'], 5), 'split');
+  assert.equal(pick(['A', '7'], 2, ['hit', 'stand']), 'stand');
+  assert.equal(pick(['5', '6'], 11), 'double');
+});
+
+test('cut card changes shoe and resets count only between completed rounds', () => {
+  const game = prepared(['10', '8', '9', '10']);
+  game.shoe.splice(0, game.shoe.length - 78);
+  assert.equal(shoeState(game).cutReached, true);
+  assert.equal(nextRound(game), false);
+  play(game, 'stand');
+  dealerFinish(game);
+  assert.equal(game.shoeNumber, 1);
+  assert.equal(nextRound(game), true);
+  assert.equal(game.shoeNumber, 2);
+  assert.equal(game.running, 0);
+  assert.equal(game.shoe.length, 312);
+});
+
+test('seeded shoes conserve cards and count every exposed card exactly once', () => {
+  let value = 1141;
+  const rng = () => ((value = (Math.imul(value, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+  const game = newGame();
+  game.bankroll = 1_000_000;
+  game.shoe = makeShoe(rng);
+  const seen = new Map();
+  for (let round = 0; round < 1000; round++) {
+    assert.equal(startRound(game, 1000), true);
+    while (game.phase !== 'result') {
+      if (game.phase === 'playing') {
+        const legal = legalActions(game);
+        const pick = basicStrategy(game.hands[game.active].cards, game.dealer[0].value, legal);
+        assert.equal(play(game, pick.move), true);
+      } else if (game.phase === 'insurance') insuranceChoice(game, false);
+      else assert.equal(advance(game), true);
+    }
+    const inPlay = game.hands.flatMap(entry => entry.cards).concat(game.dealer);
+    const visible = game.hands.flatMap(entry => entry.cards).concat(game.holeVisible ? game.dealer : game.dealer.slice(0, 1));
+    for (const entry of inPlay) {
+      assert.equal(seen.has(entry.id), false);
+      seen.set(entry.id, visible.includes(entry) ? hilo(entry) : 0);
+    }
+    assert.equal(seen.size + game.shoe.length, 312);
+    assert.equal(game.running, [...seen.values()].reduce((a, b) => a + b, 0));
+    assert.equal(game.bankroll, game.before + game.delta);
+    assert.equal(nextRound(game), true);
+    if (game.shuffled) {
+      seen.clear();
+      game.shoe = makeShoe(rng);
+    }
+  }
+  assert.equal(game.stats.rounds.length, 1000);
+  assert.ok(game.shoeNumber > 20);
+});

@@ -1,0 +1,10 @@
+node_modules/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+*.tgz
+.DS_Store
+.openai/.sites/
+.openai/*.local.json

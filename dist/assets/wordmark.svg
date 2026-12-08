@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 112" role="img" aria-labelledby="title">
+<title id="title">Cutline Blackjack Trainer</title>
+<rect width="460" height="112" rx="14" fill="#111b15"/>
+<g transform="translate(28 20)">
+<path d="M5 3h42a7 7 0 0 1 7 7v53H12a7 7 0 0 1-7-7zM64 10v48a14 14 0 0 1-14 14H15" fill="none" stroke="#d8b47d" stroke-width="2.5"/>
+<path d="M27 15c-4 6-13 10-13 17a7 7 0 0 0 12 5l-3 9h9l-3-9a7 7 0 0 0 12-5c0-7-9-11-14-17z" fill="#f2dec0"/>
+<path d="M0 52l62-24" stroke="#111b15" stroke-width="7"/><path d="M0 52l62-24" stroke="#d8b47d" stroke-width="2"/>
+</g>
+<text x="111" y="61" fill="#f2dec0" font-family="Georgia,serif" font-style="italic" font-size="54" letter-spacing="3">CUTLINE</text>
+<text x="116" y="85" fill="#d8b47d" font-family="system-ui,sans-serif" font-size="12" letter-spacing="4">BLACKJACK TRAINER</text>
+</svg>
