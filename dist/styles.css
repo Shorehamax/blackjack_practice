@@ -87,9 +87,17 @@ h1 em{color:#e9d2a9;font-weight:400}
 .card-back::after{content:"◇";display:grid;place-items:center;position:absolute;inset:7%;color:#d3b990;font-size:1.16rem;border:1px solid #b3a1797a;border-radius:3px}
 .placeholder{width:var(--card-w);height:var(--card-h);border:1px dashed #ebd6a449;border-radius:7px}
 .placeholder + .placeholder{margin-left:6px}
-.table-message{display:grid;align-content:center;justify-items:center;align-self:center;text-align:center;min-width:0;gap:.18rem}
-.table-message>p:first-child{font:400 clamp(1.75rem,3.3vw,2.7rem)/1 var(--serif);text-shadow:0 3px 20px #07271c;color:#f5e4c4}
+.table-message{position:relative;display:grid;align-content:center;justify-items:center;align-self:center;text-align:center;min-width:0;gap:.18rem}
+#table-message{font:400 clamp(1.75rem,3.3vw,2.7rem)/1 var(--serif);text-shadow:0 3px 20px #07271c;color:#f5e4c4}
 #table-note{font-size:.72rem;color:#d4cfb8;letter-spacing:.09em;text-transform:uppercase}
+.shoe-shuffle{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;animation:shuffle-cue .48s var(--ease) both}
+.shoe-shuffle:not([hidden])~p{animation:shuffle-title .48s var(--ease) both}
+.shuffle-stack{grid-area:1/1;width:36px;height:27px;border:1px solid #dfbc83;border-radius:4px;background:repeating-linear-gradient(135deg,#315a49 0 2px,#16382b 2px 5px);box-shadow:0 2px #8b744c,0 4px #483b26,0 6px 7px #09231b;animation:riffle .48s var(--ease) both}
+.shuffle-left{--fan:-31px;--tilt:-17deg;--cut:-5px}
+.shuffle-right{--fan:31px;--tilt:17deg;--cut:5px}
+@keyframes shuffle-cue{0%,100%{opacity:0}14%,77%{opacity:1}}
+@keyframes shuffle-title{0%,100%{opacity:1}17%,73%{opacity:.13}}
+@keyframes riffle{0%{transform:translateY(-7px) scale(.9)}31%{transform:translate(var(--fan),-2px) rotate(var(--tilt))}60%{transform:translate(var(--cut),-1px)}83%,100%{transform:translateY(2px)}}
 .wager{display:flex;align-items:center;gap:.36rem;margin-top:.22rem;padding:.14rem .45rem;border:1px solid #b3976080;border-radius:100px;background:#142e22;font-size:.83rem;font-variant-numeric:tabular-nums}
 .chip{display:inline-block;border:2px dashed #f6ddac;width:16px;height:16px;border-radius:50%;background:#ad7950;box-shadow:inset 0 0 0 1px #845935,0 2px 2px #0007}
 .wager.arrive .chip{animation:chip-in .42s var(--ease) both}

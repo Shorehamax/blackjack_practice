@@ -7,15 +7,15 @@
   <meta name="description" content="Practice Hi-Lo card counting at a six-deck blackjack table.">
   <title>Cutline · Blackjack Trainer</title>
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=1.1.1">
-  <script type="module" src="app.js?v=1.1.1"></script>
+  <link rel="stylesheet" href="styles.css?v=1.1.2">
+  <script type="module" src="app.js?v=1.1.2"></script>
 </head>
 <body>
   <header class="site-header">
     <div class="header-inner">
       <a class="brand" href="./" aria-label="Cutline home">
         <img src="assets/logo.svg" alt="" width="43" height="43">
-        <span>Cutline<small>v1.1.1</small></span>
+        <span>Cutline<small>v1.1.2</small></span>
       </a>
       <div class="header-actions">
         <button type="button" class="quiet" data-dialog="stats"><span aria-hidden="true">◇</span> Stats</button>
@@ -46,6 +46,9 @@
             </div>
             <div id="npc-seats" class="npc-seats" aria-label="Other players" hidden></div>
             <div class="table-message">
+              <div id="shoe-shuffle" class="shoe-shuffle" aria-hidden="true" hidden>
+                <span class="shuffle-stack shuffle-left"></span><span class="shuffle-stack shuffle-right"></span>
+              </div>
               <p id="table-message" role="status" aria-live="polite">Place your wager</p>
               <p id="table-note">Dealer hits soft 17</p>
               <div id="wager" class="wager" hidden><i class="chip" aria-hidden="true"></i><span id="wager-value"></span></div>

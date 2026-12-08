@@ -2,7 +2,7 @@ import {
   RULES, advance, gradeCount, hilo, insuranceChoice, legalActions, makeShoe,
   newGame, nextRound, play, resumeGame, score, shoeState, startRound,
 } from './blackjack.js';
-import { effect, music } from './audio.js';
+import { effect, music } from './audio.js?v=1.1.2';
 import { openingEvInput } from './ev.js';
 
 const get = id => document.getElementById(id);
@@ -31,6 +31,11 @@ const cardIds = new WeakMap();
 
 function sound(name) {
   if (audioReady && preferences.sound) effect(name);
+}
+
+function showShuffle() {
+  sound('shuffle');
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) get('shoe-shuffle').hidden = false;
 }
 
 function armAudio() {
@@ -310,6 +315,7 @@ function handleAction(action) {
   if (action === 'deal') {
     const estimateInput = openingEvInput(game, wager);
     if (!startRound(game, wager)) return;
+    get('shoe-shuffle').hidden = true;
     game.evAtDeal = estimateInput;
     countFeedback = '';
     sound('chip');
@@ -317,6 +323,7 @@ function handleAction(action) {
     if (!nextRound(game)) return;
     wager = Math.max(RULES.min, Math.min(wager, game.bankroll, RULES.max));
     countFeedback = '';
+    if (game.shuffled) showShuffle();
   } else if (action === 'insurance' || action === 'decline') {
     if (!insuranceChoice(game, action === 'insurance')) return;
     if (action === 'insurance') sound('chip');
@@ -501,6 +508,9 @@ document.addEventListener('click', event => {
   if (node.dataset.action) handleAction(node.dataset.action);
 });
 document.querySelectorAll('dialog').forEach(dialog => dialog.addEventListener('close', schedule));
+get('shoe-shuffle').addEventListener('animationend', event => {
+  if (event.target === event.currentTarget) event.currentTarget.hidden = true;
+});
 get('controls').addEventListener('input', event => {
   if (event.target.id === 'bet-input') updateBet(Math.round(event.target.valueAsNumber * 100));
 });
@@ -566,6 +576,7 @@ get('session-form').addEventListener('submit', event => {
   evKey = null;
   evEstimate = null;
   get('restart-dialog').close();
+  showShuffle();
   save();
   render();
 });
