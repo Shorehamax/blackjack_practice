@@ -7,15 +7,15 @@
   <meta name="description" content="Practice Hi-Lo card counting at a six-deck blackjack table.">
   <title>Cutline · Blackjack Trainer</title>
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=1.0.1">
-  <script type="module" src="app.js?v=1.0.1"></script>
+  <link rel="stylesheet" href="styles.css?v=1.1.0">
+  <script type="module" src="app.js?v=1.1.0"></script>
 </head>
 <body>
   <header class="site-header">
     <div class="header-inner">
       <a class="brand" href="./" aria-label="Cutline home">
         <img src="assets/logo.svg" alt="" width="43" height="43">
-        <span>Cutline<small>Blackjack trainer</small></span>
+        <span>Cutline<small>v1.1.0</small></span>
       </a>
       <div class="header-actions">
         <button type="button" class="quiet" data-dialog="stats"><span aria-hidden="true">◇</span> Stats</button>
@@ -44,6 +44,7 @@
               <div class="seat-label"><span>Dealer</span><span id="dealer-total" class="total" hidden></span></div>
               <div id="dealer-cards" class="cards"></div>
             </div>
+            <div id="npc-seats" class="npc-seats" aria-label="Other players" hidden></div>
             <div class="table-message">
               <p id="table-message" role="status" aria-live="polite">Place your wager</p>
               <p id="table-note">Dealer hits soft 17</p>
@@ -93,10 +94,11 @@
       <label class="setting"><span>Basic-strategy feedback</span><input type="checkbox" id="coaching" checked></label>
       <label class="setting"><span>Deal speed</span><select id="speed"><option value="360">Slow</option><option value="235" selected>Normal</option><option value="105">Fast</option></select></label>
       <div class="rules"><h3>Table rules</h3>
-        <p>Six decks, 75% penetration, $10–$500 bets, and a $1,000 virtual bankroll. The dealer hits soft 17 and checks for blackjack with a ten or ace showing. Insurance pays 2:1.</p>
+        <p>Six decks, 75% penetration, and $10–$500 wagers. The dealer hits soft 17 and checks for blackjack with a ten or ace showing. Insurance pays 2:1.</p>
         <p>A dealt ace and ten-value card pays 3:2. Other wins pay 1:1 and ties return the wager. You lose your bet if you bust.</p>
         <p>Double any first two cards, including after splitting. Split equal-value cards into up to four hands, with one card per split ace and no resplitting aces. A 21 after splitting pays 1:1. This table uses a no-surrender rule.</p>
-        <p>Keyboard at the table: H hit, S stand, D double, P split. A face-down dealer card enters the running count when revealed.</p>
+        <p>Count every face-up card, including cards dealt to NPCs. A face-down dealer card enters the count if revealed. The dealer skips drawing if everyone busts or has a natural blackjack.</p>
+        <p>Keyboard at the table: H hit, S stand, D double, P split.</p>
       </div>
     </div>
   </dialog>
@@ -123,10 +125,18 @@
     </div>
   </dialog>
   <dialog id="restart-dialog" aria-labelledby="restart-title">
-    <div class="dialog-scroll"><div class="dialog-head"><h2 id="restart-title">New session</h2><button type="button" class="quiet close" data-close aria-label="Close">×</button></div>
-      <p class="dialog-desc">Start with a fresh shoe and $1,000 in virtual chips. This replaces your current session and stats.</p>
-      <div class="button-row"><button type="button" class="quiet" data-close>Keep playing</button><button type="button" class="primary" id="restart">Start new session</button></div>
-    </div>
+    <form id="session-form" class="dialog-scroll">
+      <div class="dialog-head"><h2 id="restart-title">New session</h2><button type="button" id="setup-close" class="quiet close" data-close aria-label="Close">×</button></div>
+      <label class="field-label">Buy-in <small>Virtual dollars</small>
+        <input id="buy-in" type="number" inputmode="decimal" min="10" max="1000000000" step=".01" value="1000" required>
+      </label>
+      <label class="setting" for="opponents"><span>NPC players</span><select id="opponents">
+        <option value="0">0 · Solo</option><option value="1">1</option><option value="2">2</option>
+        <option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option>
+      </select></label>
+      <p class="dialog-desc" id="setup-note">NPCs play basic strategy without card counting.</p>
+      <div class="button-row"><button type="button" id="setup-cancel" class="quiet" data-close>Keep playing</button><button type="submit" class="primary">Start session</button></div>
+    </form>
   </dialog>
 </body>
 </html>

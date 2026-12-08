@@ -1,8 +1,9 @@
 import {
   RULES, advance, gradeCount, hilo, insuranceChoice, legalActions, makeShoe,
-  newGame, nextRound, play, score, shoeState, startRound,
+  newGame, nextRound, play, resumeGame, score, shoeState, startRound,
 } from './blackjack.js';
 import { effect, music } from './audio.js';
+import { openingEvInput } from './ev.js';
 
 const get = id => document.getElementById(id);
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -18,12 +19,14 @@ const write = (key, value) => {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Keep the table playable in private storage contexts. */ }
 };
 
-const savedGame = saved('cutline-table-v1');
-let game = savedGame?.version === 1 && Array.isArray(savedGame.shoe) && savedGame.stats ? savedGame : newGame();
+const savedGame = resumeGame(saved('cutline-table-v1'));
+let needsSetup = !savedGame;
+let game = savedGame ?? newGame();
 const preferences = { sound: true, music: false, coaching: true, speed: 235, ...saved('cutline-settings-v1') };
 let wager = Math.max(RULES.min, Math.min(RULES.max, game.bankroll, 2500));
 let countVisible = false, countFeedback = '', timer, audioReady = false, drill = null;
 let lastPhase = '', controlsKey = '';
+let evWorker, evKey, evEstimate;
 const cardIds = new WeakMap();
 
 function sound(name) {
@@ -122,11 +125,42 @@ function renderHands() {
   });
 }
 
+function renderNpcs() {
+  const holder = get('npc-seats');
+  holder.hidden = !game.opponents;
+  get('table').classList.toggle('with-npcs', Boolean(game.opponents));
+  if (!game.opponents) return;
+  holder.style.setProperty('--npc-columns', game.opponents);
+  holder.style.setProperty('--npc-mobile-columns', Math.min(3, game.opponents));
+  while (holder.children.length > game.opponents) holder.lastChild.remove();
+  for (let index = 0; index < game.opponents; index++) {
+    const npc = game.npcs[index];
+    let seat = holder.children[index];
+    if (!seat) {
+      seat = makeElement('div', 'npc-seat');
+      seat.append(makeElement('div', 'seat-label', 'NPC ' + (index + 1)),
+        makeElement('div', 'npc-hands'), makeElement('div', 'npc-move'));
+      holder.append(seat);
+    }
+    seat.classList.toggle('active', game.phase === 'npc' && game.npcTurn === index);
+    const cards = seat.querySelector('.npc-hands');
+    const hands = npc?.hands ?? [{ cards: [] }];
+    while (cards.children.length > hands.length) cards.lastChild.remove();
+    hands.forEach((entry, handIndex) => {
+      if (!cards.children[handIndex]) cards.append(makeElement('div', 'cards'));
+      syncCards(cards.children[handIndex], entry.cards);
+    });
+    const reports = hands.map(entry => entry.result).filter(Boolean);
+    seat.querySelector('.npc-move').textContent = reports.length ? reports.join(' · ') : npc?.lastMove ?? '';
+  }
+}
+
 function messages() {
   switch (game.phase) {
     case 'betting': return [game.shuffled ? 'New shoe' : 'Place your wager', game.shuffled ? 'Running count reset' : 'Dealer hits soft 17', 'Choose your bet'];
     case 'dealing': return ['Dealing', 'Watch the cards', 'Cards in motion'];
     case 'insurance': return ['Insurance?', 'Dealer shows an ace', 'Pays 2:1'];
+    case 'npc': return ['NPC ' + (game.npcTurn + 1) + ' to act', 'Count the exposed cards', 'Other players’ turn'];
     case 'playing': return ['Your move', game.hands.length > 1 ? 'Hand ' + (game.active + 1) + ' of ' + game.hands.length : 'Dealer hits soft 17', 'Choose an action'];
     case 'dealer': return ['Dealer’s turn', 'Dealer hits soft 17', 'Resolving round'];
     case 'result': {
@@ -148,7 +182,7 @@ function render() {
   get('true-count').textContent = countVisible ? sign(Number(trueCount.toFixed(2))) : '••';
   get('toggle-count').textContent = countVisible ? 'Hide count' : 'Reveal';
   get('toggle-count').setAttribute('aria-pressed', String(countVisible));
-  get('quiz-button').disabled = ['dealing', 'dealer'].includes(game.phase) || remaining === RULES.decks * 52;
+  get('quiz-button').disabled = ['dealing', 'npc', 'dealer'].includes(game.phase) || remaining === RULES.decks * 52;
   get('count-feedback').hidden = !countFeedback;
   get('count-feedback').textContent = countFeedback;
   get('bankroll').textContent = money(game.bankroll);
@@ -160,6 +194,7 @@ function render() {
   get('dealer-total').hidden = !game.dealer.length;
   get('dealer-total').textContent = dealerTotal.total + (dealerTotal.soft ? ' soft' : '');
   renderHands();
+  renderNpcs();
   const [title, note, status] = messages();
   if (get('table-message').textContent !== title) get('table-message').textContent = title;
   get('table-note').textContent = note;
@@ -231,7 +266,7 @@ function renderControls() {
 
 function schedule() {
   window.clearTimeout(timer);
-  if (!['dealing', 'dealer'].includes(game.phase) || document.querySelector('dialog[open]')) return;
+  if (!['dealing', 'npc', 'dealer'].includes(game.phase) || document.querySelector('dialog[open]')) return;
   timer = window.setTimeout(() => {
     advance(game);
     countFeedback = '';
@@ -244,9 +279,9 @@ function schedule() {
 function updateBet(value, preset = false) {
   const input = get('bet-input');
   if (preset) input.value = value / 100;
-  wager = value;
   const valid = input.value !== '' && input.validity.valid && Number.isSafeInteger(value) &&
     value >= RULES.min && value <= Math.min(RULES.max, game.bankroll);
+  wager = valid ? value : NaN;
   const deal = get('controls').querySelector('[data-action="deal"]');
   deal.disabled = !valid;
   deal.textContent = valid ? 'Deal ' + money(value) : 'Deal';
@@ -265,7 +300,9 @@ function handleAction(action) {
     return;
   }
   if (action === 'deal') {
+    const estimateInput = openingEvInput(game, wager);
     if (!startRound(game, wager)) return;
+    game.evAtDeal = estimateInput;
     countFeedback = '';
     sound('chip');
   } else if (action === 'next') {
@@ -291,8 +328,9 @@ function renderStats() {
   const content = get('stats-content');
   const grid = makeElement('div', 'stats-grid');
   const done = stats.rounds.at(-1);
+  const net = (done?.balance ?? game.startingBankroll) - game.startingBankroll;
   const pairs = [
-    ['Rounds complete', stats.rounds.length], ['Net on settled rounds', change((done?.balance ?? RULES.bankroll) - RULES.bankroll)],
+    ['Rounds complete', stats.rounds.length], ['Net on settled rounds', change(net)],
     ['Basic-strategy accuracy', pct(stats.correct, stats.decisions)], ['Decisions matching basic strategy', stats.correct + ' / ' + stats.decisions],
     ['Exact running-count checks', stats.exact + ' / ' + stats.quizzes], ['Average running-count error', stats.quizzes ? (stats.error / stats.quizzes).toFixed(2) : '—'],
   ];
@@ -301,7 +339,7 @@ function renderStats() {
     cell.append(makeElement('b', '', value));
     grid.append(cell);
   }
-  content.replaceChildren(grid);
+  content.replaceChildren(earningsChart(stats.rounds, net), openingEvCard(), grid);
   if (stats.rounds.length) {
     const rows = makeElement('ul', 'rounds');
     for (const round of stats.rounds.slice(-12).reverse()) {
@@ -313,10 +351,110 @@ function renderStats() {
   }
 }
 
+function earningsChart(rounds, net) {
+  const card = makeElement('section', 'stats-feature');
+  card.append(makeElement('h3', '', 'Earnings trend'), makeElement('strong', 'ev-value', change(net)));
+  if (!rounds.length) {
+    card.append(makeElement('p', '', 'The chart starts after the first settled round.'));
+    return card;
+  }
+  const earnings = [0, ...rounds.map(round => round.balance - game.startingBankroll)];
+  let low = 0, high = 0;
+  for (const amount of earnings) {
+    low = Math.min(low, amount);
+    high = Math.max(high, amount);
+  }
+  const span = high - low;
+  const y = amount => span ? 104 - 96 * (amount - low) / span : 56;
+  const svg = (tag, attrs) => {
+    const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [name, value] of Object.entries(attrs)) element.setAttribute(name, value);
+    return element;
+  };
+  const chart = svg('svg', {
+    viewBox: '0 0 420 112', class: 'earnings-chart', role: 'img',
+    'aria-label': 'Net earnings by round. Low ' + change(low) + ', high ' + change(high) + ', latest ' + change(net),
+  });
+  const baseline = y(0);
+  chart.append(svg('line', { x1: 4, x2: 416, y1: baseline, y2: baseline, stroke: '#72644b', 'stroke-dasharray': '5 4' }));
+  const points = earnings.map((amount, index) => (4 + 412 * index / rounds.length).toFixed(2) + ',' + y(amount).toFixed(2)).join(' ');
+  chart.append(svg('polyline', { points, fill: 'none', stroke: net < 0 ? '#e9a49d' : '#deb782',
+    'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' }));
+  const scale = makeElement('div', 'earnings-scale');
+  scale.append(makeElement('span', '', 'Start · ' + money(game.startingBankroll)),
+    makeElement('span', '', 'Round ' + rounds.at(-1).round + ' · ' + money(rounds.at(-1).balance)));
+  card.append(chart, scale);
+  return card;
+}
+
+function openingEvCard() {
+  const card = makeElement('section', 'stats-feature');
+  card.append(makeElement('h3', '', 'Current EV · opening wager'));
+  const input = openingEvInput(game, wager);
+  if (!input) {
+    card.append(makeElement('p', '', game.exposed === null
+      ? 'EV will be available after the next shuffle. This saved shoe began before exposed ranks were tracked.'
+      : 'Choose a valid wager at the table to estimate its EV.'));
+    return card;
+  }
+  const value = makeElement('strong', 'ev-value', 'Estimating…');
+  value.id = 'opening-ev-value';
+  const detail = makeElement('p', '', '');
+  detail.id = 'opening-ev-detail';
+  const timing = ['betting', 'result'].includes(game.phase) ? 'next' : 'opening';
+  card.append(value, detail, makeElement('p', '', 'For your ' + money(input.bet) + ' ' + timing +
+    ' wager. Assumes basic strategy, no insurance, and uses only exposed ranks before the deal.'));
+  const key = JSON.stringify(input);
+  if (key !== evKey) {
+    evKey = key;
+    evEstimate = null;
+    evWorker?.terminate();
+    try {
+      evWorker = new Worker(new URL('./ev-worker.js?v=1.1.0', import.meta.url), { type: 'module' });
+      evWorker.onmessage = ({ data }) => {
+        if (evKey !== key) return;
+        evEstimate = data;
+        updateEv(input, get('opening-ev-value'), get('opening-ev-detail'));
+        if (data.complete || data.error) evWorker.terminate();
+      };
+      evWorker.onerror = () => {
+        evEstimate = { error: true };
+        updateEv(input, get('opening-ev-value'), get('opening-ev-detail'));
+      };
+      evWorker.postMessage(input);
+    } catch {
+      evEstimate = { error: true };
+    }
+  }
+  updateEv(input, value, detail);
+  return card;
+}
+
+function updateEv(input, value, detail) {
+  if (!value || !detail || !evEstimate) return;
+  if (evEstimate.error) {
+    value.textContent = 'Unavailable';
+    detail.textContent = 'The simulation could not run in this browser.';
+    return;
+  }
+  const { rate, margin, samples, complete } = evEstimate;
+  value.textContent = change(Math.round(input.bet * rate)) + ' · ' + sign(Number((rate * 100).toFixed(2))) + '%';
+  detail.textContent = samples.toLocaleString() + ' simulated rounds · ±' + (margin * 100).toFixed(2) +
+    ' percentage points (95% sampling margin)' + (complete ? '' : ' · Refining…');
+}
+
 function showDialog(which) {
   const dialog = get(which + '-dialog');
   if (!dialog || dialog.open || document.querySelector('dialog[open]')) return;
   if (which === 'stats') renderStats();
+  if (which === 'restart') {
+    get('setup-close').hidden = needsSetup;
+    get('setup-cancel').hidden = needsSetup;
+    get('setup-note').textContent = 'NPCs play basic strategy without card counting.' +
+      (needsSetup ? '' : ' Starting a new session replaces your current table and stats.');
+    get('buy-in').value = game.startingBankroll / 100;
+    get('opponents').value = needsSetup ? '2' : String(game.opponents);
+  }
   if (which === 'quiz') {
     get('quiz-form').reset();
     countVisible = false;
@@ -403,12 +541,22 @@ get('drill-form').addEventListener('submit', event => {
   drill.feedback = error ? 'Off by ' + error + '. Correct count ' + sign(actual) + '.' : 'Exact. Running count ' + sign(actual) + '.';
   renderDrill();
 });
-get('restart').addEventListener('click', () => {
-  game = newGame();
-  wager = 2500;
+get('restart-dialog').addEventListener('cancel', event => {
+  if (needsSetup) event.preventDefault();
+});
+get('session-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const bankroll = Math.round(get('buy-in').valueAsNumber * 100);
+  const opponents = Number(get('opponents').value);
+  game = newGame({ bankroll, opponents });
+  needsSetup = false;
+  wager = Math.min(bankroll, 2500);
   countVisible = false;
   countFeedback = '';
   controlsKey = '';
+  evWorker?.terminate();
+  evKey = null;
+  evEstimate = null;
   get('restart-dialog').close();
   save();
   render();
@@ -427,3 +575,4 @@ for (const name of ['sound', 'music', 'coaching', 'speed']) {
   });
 }
 render();
+if (needsSetup) showDialog('restart');

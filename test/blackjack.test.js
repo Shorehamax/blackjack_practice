@@ -2,18 +2,19 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   RULES, advance, basicStrategy, gradeCount, hilo, insuranceChoice, legalActions,
-  makeShoe, newGame, nextRound, play, score, shoeState, startRound,
+  makeShoe, newGame, nextRound, play, resumeGame, score, shoeState, startRound,
 } from '../dist/blackjack.js';
+import { estimateOpeningEv, openingEvInput } from '../dist/ev.js';
 
 function card(rank, id = 0) {
   return { id, rank, suit: '♠', value: rank === 'A' ? 11 : ['J', 'Q', 'K'].includes(rank) ? 10 : Number(rank) };
 }
 
-function prepared(ranks) {
-  const game = newGame();
+function prepared(ranks, options) {
+  const game = newGame(options);
   game.shoe.splice(-ranks.length, ranks.length, ...ranks.map((rank, id) => card(rank, id)).reverse());
   assert.equal(startRound(game, 2500), true);
-  for (let i = 0; i < 4; i++) assert.equal(advance(game), true);
+  while (game.phase === 'dealing') assert.equal(advance(game), true);
   return game;
 }
 
@@ -178,4 +179,91 @@ test('seeded shoes conserve cards and count every exposed card exactly once', ()
   }
   assert.equal(game.stats.rounds.length, 1000);
   assert.ok(game.shoeNumber > 20);
+});
+
+test('NPC doubles from basic strategy and keeps a round live after the human busts', () => {
+  const game = prepared(['5', '10', '6', '6', '8', '10', 'Q', 'K', '6'], { opponents: 1, bankroll: 18000 });
+  assert.equal(game.phase, 'npc');
+  assert.equal(game.running, 2);
+  assert.equal(game.exposed[10], 1);
+  assert.equal(game.bankroll, 15500);
+  advance(game);
+  assert.equal(game.npcs[0].lastMove, 'Double');
+  assert.equal(game.npcs[0].hands[0].bet, 5000);
+  assert.equal(game.phase, 'playing');
+  assert.equal(game.stats.decisions, 0);
+  play(game, 'hit');
+  dealerFinish(game);
+  assert.equal(game.holeVisible, true);
+  assert.equal(game.hands[0].result, 'Bust');
+  assert.equal(game.npcs[0].hands[0].result, 'Win');
+  assert.equal(game.bankroll, 15500);
+  assert.equal(game.running, 0);
+  assert.equal(game.exposed[10], 4);
+});
+
+test('six NPC seats share the shoe and expose all player cards before insurance', () => {
+  const game = prepared([
+    '2', '3', '4', '5', '6', '7', '8', 'A',
+    '8', '9', '10', 'J', 'Q', 'K', '8', '9',
+  ], { opponents: 6, bankroll: 3700 });
+  assert.equal(game.phase, 'insurance');
+  assert.equal(game.npcs.length, 6);
+  assert.ok(game.npcs.every(npc => npc.hands[0].cards.length === 2));
+  assert.equal(game.shoe.length, 296);
+  assert.equal(game.exposed.reduce((sum, seen) => sum + seen, 0), 15);
+  assert.equal(insuranceChoice(game, true), false);
+  assert.equal(insuranceChoice(game, false), true);
+  while (game.phase === 'npc') advance(game);
+  assert.equal(game.phase, 'playing');
+  assert.equal(game.bankroll, 1200);
+});
+
+test('an exhausted multi-seat shoe voids the round and refunds wagers', () => {
+  const game = prepared(['5', '10', '6', '6', '8', '10'], { opponents: 1 });
+  game.shoe = [];
+  assert.equal(advance(game), true);
+  assert.equal(game.phase, 'result');
+  assert.equal(game.hands[0].result, 'Void');
+  assert.equal(game.bankroll, RULES.bankroll);
+  assert.equal(nextRound(game), true);
+  assert.equal(game.exposed.reduce((sum, seen) => sum + seen, 0), 0);
+});
+
+test('legacy saves stay playable and get observable EV after a fresh shoe', () => {
+  const game = prepared(['10', '8', '9', '10']);
+  game.version = 1;
+  const restored = resumeGame(game);
+  assert.equal(restored.opponents, 0);
+  assert.equal(restored.exposed, null);
+  assert.equal(openingEvInput(restored, 2500), null);
+  play(restored, 'stand');
+  dealerFinish(restored);
+  restored.shoe.length = 78;
+  assert.deepEqual(openingEvInput(restored, 2500).exposed, Array(12).fill(0));
+  assert.equal(openingEvInput(restored, 2500).remaining, 312);
+});
+
+test('EV uses public composition and distinguishes ten-rich from low-rich shoes', () => {
+  const game = newGame({ bankroll: 18000, opponents: 6 });
+  const input = openingEvInput(game, 2500);
+  assert.equal(input.bankroll, 18000);
+  assert.equal(input.opponents, 6);
+  assert.equal(input.remaining, 312);
+  assert.equal(Object.hasOwn(input, 'shoe'), false);
+  assert.equal(Object.hasOwn(input, 'dealer'), false);
+  let value = 31039;
+  const random = () => ((value = (Math.imul(value, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+  const rich = Array(12).fill(0);
+  for (let i = 2; i <= 6; i++) rich[i] = 18;
+  const poor = Array(12).fill(0);
+  poor[10] = 72;
+  poor[11] = 18;
+  const options = { samples: 6000, random };
+  const high = estimateOpeningEv({ ...input, exposed: rich, remaining: 222 }, options);
+  const low = estimateOpeningEv({ ...input, exposed: poor, remaining: 222 }, options);
+  assert.ok(high.rate > 0.04, String(high.rate));
+  assert.ok(low.rate < -0.04, String(low.rate));
+  assert.ok(high.margin > 0);
+  assert.equal(low.samples, options.samples);
 });
