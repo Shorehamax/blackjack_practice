@@ -48,6 +48,9 @@ h1 em{color:#e9d2a9;font-weight:400}
 .npc-seat.active{border-color:#dab172;background:#0b211b}
 .npc-seat .seat-label{font-size:.69rem;letter-spacing:.075em;min-height:18px}
 .npc-hands{display:flex;justify-content:center;flex-wrap:wrap;gap:.26rem;min-width:0;width:100%}
+.npc-hand{display:grid;justify-items:center;align-content:start;gap:.18rem;min-width:0;max-width:100%}
+.npc-hand .total{white-space:nowrap}
+.npc-hand .total.bust{color:var(--rose)}
 .npc-hands .cards{--card-w:clamp(23px,3vw,34px);min-width:0;max-width:100%;flex-wrap:wrap;align-content:center;row-gap:2px}
 .npc-hands .cards .card + .card{margin-left:-4px}
 .npc-hands .cards.dense .card + .card{margin-left:calc(var(--card-w)*-.46)}

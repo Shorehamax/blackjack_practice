@@ -94,6 +94,13 @@ function syncCards(container, cards, holeVisible = true) {
   });
 }
 
+function renderTotal(element, cards) {
+  const { total, soft, bust } = score(cards);
+  element.hidden = !cards.length;
+  element.textContent = total + (soft ? ' soft' : '');
+  element.classList.toggle('bust', bust);
+}
+
 function renderHands() {
   const holder = get('player');
   const hands = game.hands.length ? game.hands : [{ cards: [] }];
@@ -112,10 +119,7 @@ function renderHands() {
     const result = entry.result;
     const status = result ? entry.net > 0 ? 'win' : entry.net < 0 ? 'loss' : '' : '';
     seat.className = ['hand', active && 'active', status].filter(Boolean).join(' ');
-    const total = seat.querySelector('.total');
-    const value = score(entry.cards);
-    total.textContent = value.total + (value.soft ? ' soft' : '');
-    total.hidden = !entry.cards.length;
+    renderTotal(seat.querySelector('.total'), entry.cards);
     seat.querySelector('.hand-name').textContent = hands.length > 1 ? 'Hand ' + (index + 1) : 'You';
     const tag = seat.querySelector('.result-tag');
     tag.className = 'result-tag ' + status;
@@ -143,12 +147,18 @@ function renderNpcs() {
       holder.append(seat);
     }
     seat.classList.toggle('active', game.phase === 'npc' && game.npcTurn === index);
-    const cards = seat.querySelector('.npc-hands');
+    const handList = seat.querySelector('.npc-hands');
     const hands = npc?.hands ?? [{ cards: [] }];
-    while (cards.children.length > hands.length) cards.lastChild.remove();
+    while (handList.children.length > hands.length) handList.lastChild.remove();
     hands.forEach((entry, handIndex) => {
-      if (!cards.children[handIndex]) cards.append(makeElement('div', 'cards'));
-      syncCards(cards.children[handIndex], entry.cards);
+      let hand = handList.children[handIndex];
+      if (!hand) {
+        hand = makeElement('div', 'npc-hand');
+        hand.append(makeElement('div', 'cards'), makeElement('span', 'total'));
+        handList.append(hand);
+      }
+      syncCards(hand.firstChild, entry.cards);
+      renderTotal(hand.lastChild, entry.cards);
     });
     const reports = hands.map(entry => entry.result).filter(Boolean);
     seat.querySelector('.npc-move').textContent = reports.length ? reports.join(' · ') : npc?.lastMove ?? '';
@@ -190,9 +200,7 @@ function render() {
   get('last-round').textContent = last ? change(last.delta) : '—';
   get('last-round').className = last?.delta > 0 ? 'win' : last?.delta < 0 ? 'loss' : '';
   syncCards(get('dealer-cards'), game.dealer, game.holeVisible);
-  const dealerTotal = score(game.holeVisible ? game.dealer : game.dealer.slice(0, 1));
-  get('dealer-total').hidden = !game.dealer.length;
-  get('dealer-total').textContent = dealerTotal.total + (dealerTotal.soft ? ' soft' : '');
+  renderTotal(get('dealer-total'), game.holeVisible ? game.dealer : game.dealer.slice(0, 1));
   renderHands();
   renderNpcs();
   const [title, note, status] = messages();
