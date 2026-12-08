@@ -49,34 +49,26 @@ function makeElement(tag, className, value) {
 
 function addCard(container, card, concealed) {
   const node = makeElement('span', 'card');
-  const inner = makeElement('span', 'card-inner');
-  inner.append(makeElement('span', 'card-back'));
-  node.append(inner);
   cardIds.set(node, card.id);
   node.setAttribute('role', 'img');
   container.append(node);
-  setFace(node, card, concealed, true);
+  if (concealed) {
+    node.setAttribute('aria-label', 'Face-down card');
+    node.append(makeElement('span', 'card-back'));
+  } else showFace(node, card);
   return node;
 }
 
-function setFace(node, card, concealed, immediate = false) {
-  if (concealed) {
-    node.setAttribute('aria-label', 'Face-down card');
-    return;
-  }
-  node.setAttribute('aria-label', card.rank + ' ' + card.suit);
+function showFace(node, card) {
   if (node.querySelector('.card-face')) return;
+  node.setAttribute('aria-label', card.rank + ' ' + card.suit);
   const red = ['♥', '♦'].includes(card.suit);
   const face = makeElement('span', red ? 'card-face red' : 'card-face');
   const index = makeElement('span', 'card-index', card.rank);
   index.append(makeElement('small', '', card.suit));
   face.append(index, makeElement('span', 'suit-mark', card.suit));
-  node.firstChild.append(face);
-  if (immediate) {
-    node.firstChild.style.transition = 'none';
-    node.classList.add('up');
-    requestAnimationFrame(() => { node.firstChild.style.transition = ''; });
-  } else node.classList.add('up');
+  if (node.firstChild) node.classList.add('turning');
+  node.append(face);
 }
 
 function syncCards(container, cards, holeVisible = true) {
@@ -94,8 +86,8 @@ function syncCards(container, cards, holeVisible = true) {
   cards.forEach((card, index) => {
     const concealed = !holeVisible && index === 1;
     const node = current.get(card.id);
-    if (node) setFace(node, card, concealed);
-    else addCard(container, card, concealed);
+    if (!node) addCard(container, card, concealed);
+    else if (!concealed) showFace(node, card);
   });
 }
 
